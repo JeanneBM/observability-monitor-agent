@@ -4,6 +4,27 @@ A read-only monitor for AI-agent telemetry. It watches what other agents *did* (
 
 Built as a companion to the Azure Kubernetes Agentic Ops, Foundry RAG and LangGraph CI Repair projects, which all share the same ideas: separated permissions, deterministic checks, human escalation.
 
+## Architecture
+
+The continuous collector runs on its host with read-only source credentials. Findings and collection health are local outputs. Optional LLM triage summarizes findings and cannot authorize remediation.
+
+```mermaid
+flowchart TD
+  PODS["AKS diagnostic and remediation pods"] --> LOGS[("Canonical telemetry in pod logs")]
+  CLIENTS["RAG and CI Repair clients"] --> FILES[("JSONL event files")]
+  subgraph HOST["Monitor host"]
+    LOGS -->|"get/list pods and get logs"| COL["Read-only collector"]
+    FILES --> COL
+    COL --> DB[("SQLite: events, cursors and alert history")]
+    DB --> RULES["Deterministic rules and baseline drift"]
+    POLICY["Per-agent policy and baseline"] --> RULES
+    RULES --> FIND["findings.json"]
+    COL --> HEALTH["health.json"]
+    FIND --> TRIAGE["Optional human-readable triage"]
+  end
+  TRIAGE --> MODEL["Optional Azure OpenAI summary"]
+```
+
 ## Design
 
 - **Read-only.** Detection has no write path to observed agents. The continuous collector uses only Kubernetes pod/log reads and local JSONL reads; findings are written locally.
